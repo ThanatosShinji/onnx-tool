@@ -98,7 +98,7 @@ def tensorproto2ndarray(initial):
         if ndtype == numpy.float32:
             arr = numpy.fromiter(initial.float_data, dtype=ndtype)
 
-        elif ndtype == numpy.int32:
+        elif ndtype in (numpy.int32, numpy.int16, numpy.uint16, numpy.int8, numpy.uint8, numpy.bool_):
             arr = numpy.fromiter(initial.int32_data, dtype=ndtype)
 
         elif ndtype == numpy.float16:

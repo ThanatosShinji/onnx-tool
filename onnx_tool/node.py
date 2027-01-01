@@ -888,7 +888,7 @@ class GemmNode(Node):
             yshape = batchshape + [a_m, b_n]
         else:
             # broadcast support for MatMul-like nodes
-            batchshape = a_shape[:-2] if volume(a_shape[:-2]) >= volume(b_shape[:-2]) else b_shape[:-2]
+            batchshape = _broadcast_shape([a_shape[:-2], b_shape[:-2]])
             yshape = batchshape + [a_shape[-2], b_shape[-1]]
         outtensors[0].update_shape(yshape)
         outtensors[0].update_dtype(intensors[0].dtype)

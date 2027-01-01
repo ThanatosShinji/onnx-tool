@@ -838,13 +838,22 @@ class Graph():
             return subgraph
         return None
 
-    def save_model(self, f: str, shape_only: bool = False, no_shape: bool = False, rawmodel: onnx.ModelProto = None):
+    def save_model(self, f: str, shape_only: bool = False, no_shape: bool = False, rawmodel: onnx.ModelProto = None,
+                   boundary_types=None):
         if len(self.nodemap.keys()) == 0:
             warnings.warn(f'Empty graph {f} to save')
             return
         graph = self.make_graph_onnx(self.nodemap.keys(), 'graph', self.input, self.output,
                                      with_initializer=not shape_only, with_shape_info=not no_shape)
         if graph is not None and f is not None:
+            if boundary_types is not None:
+                for value in list(graph.input) + list(graph.output):
+                    value.type.CopyFrom(boundary_types[value.name])
+            if rawmodel is not None and rawmodel.ir_version == 3:
+                inputs = {v.name for v in graph.input}
+                for t in graph.initializer:
+                    if t.name not in inputs:
+                        graph.input.append(onnx.helper.make_tensor_value_info(t.name, t.data_type, t.dims))
             attr = {}
             attr['producer_name'] = 'onnx_tool'
             attr['producer_version'] = 'v' + VERSION

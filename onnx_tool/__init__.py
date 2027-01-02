@@ -165,19 +165,39 @@ def model_io_modify(m, save_model: str, custom_io):
     graph.save_model(save_model, rawmodel=model.mproto)
 
 
+def _boundary_types(graph, names):
+    return {v.name: v.type for group in (graph.input, graph.output, graph.value_info) for v in group
+            if v.name in names and v.type.tensor_type.elem_type and v.type.tensor_type.HasField('shape')}
+
+
 def model_subgraph(m, in_tensor_names: [str] = None, out_tensor_names: [str] = None, nodenames: [str] = None,
                    save_folder='./'):
     model = loadmodel(m)
     graph = model.graph
+    parts = {}
     if in_tensor_names is not None and out_tensor_names is not None:
-        graph_lvl0, graph_lvl1, graph_lvl2 = graph.get_subgraph(inputs=in_tensor_names, outputs=out_tensor_names)
-        graph_lvl0.save_model(os.path.join(save_folder, model.modelname + '_level0.onnx'), rawmodel=model.mproto)
-        graph_lvl1.save_model(os.path.join(save_folder, model.modelname + '_level1.onnx'), rawmodel=model.mproto)
-        graph_lvl2.save_model(os.path.join(save_folder, model.modelname + '_level2.onnx'), rawmodel=model.mproto)
+        for i, part in enumerate(graph.get_subgraph(in_tensor_names, out_tensor_names)):
+            parts[f'level{i}'] = part
     if nodenames is not None:
         rawgraph = graph.get_onnxgraph_by_nodenames(nodenames)
-        subgraph = Graph(rawgraph)
-        subgraph.save_model(os.path.join(save_folder, model.modelname + '_subgraph.onnx'), rawmodel=model.mproto)
+        parts['subgraph'] = Graph(rawgraph, graph.cfg)
+
+    names = {name for part in parts.values() for name in part.input + part.output if name}
+    types = _boundary_types(model.mproto.graph, names)
+    missing = names - types.keys()
+    if missing:
+        try:
+            inferred = onnx.shape_inference.infer_shapes(model.mproto)
+        except onnx.shape_inference.InferenceError as exc:
+            raise ValueError(f"Shape inference failed for {', '.join(sorted(missing))}: {exc}") from exc
+        types = _boundary_types(inferred.graph, names)
+        missing = names - types.keys()
+        if missing:
+            raise ValueError(f"Cannot infer type or shape for {', '.join(sorted(missing))}")
+
+    for suffix, part in parts.items():
+        path = os.path.join(save_folder, f'{model.modelname}_{suffix}.onnx')
+        part.save_model(path, rawmodel=model.mproto, boundary_types=types)
 
 
 def model_opfusion(m, op_type: str, op_name: str, save_file: str, in_tensor_names: [str] = None,

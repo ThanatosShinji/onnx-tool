@@ -473,6 +473,8 @@ class Tensor():
         self.sparsity = {'blocksize': blocksize, 'blockratio': blockratio, 'ratio': ratio}
 
     def make_value_proto(self, make_dummy=False):
+        if self.dtype is None and isinstance(self.proto, onnx.ValueInfoProto):
+            return self.proto
         shape = self.get_shape()
         if len(self.shape) == 0:
             shape = None
